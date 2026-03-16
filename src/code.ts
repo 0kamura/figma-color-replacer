@@ -3,6 +3,7 @@ figma.showUI(__html__, { width: 480, height: 640 });
 // ---------- Types ----------
 
 type PropertyType = "fill" | "stroke" | "effect";
+type ScanScope = "page" | "selection";
 
 interface ColorInfo {
   nodeId: string;
@@ -51,13 +52,34 @@ function hexFromPaint(p: SolidPaint): string {
   return rgbToHex(p.color.r, p.color.g, p.color.b);
 }
 
+// ---------- Get target nodes by scope ----------
+
+function getTargetNodes(scope: ScanScope): SceneNode[] {
+  if (scope === "selection") {
+    const result: SceneNode[] = [];
+    function collectAll(node: SceneNode) {
+      result.push(node);
+      if ("children" in node) {
+        for (const child of (node as ChildrenMixin).children) {
+          collectAll(child as SceneNode);
+        }
+      }
+    }
+    for (const sel of figma.currentPage.selection) {
+      collectAll(sel);
+    }
+    return result;
+  }
+  return figma.currentPage.findAll() as SceneNode[];
+}
+
 // ---------- Scan ----------
 
-async function scanColors(): Promise<{
+async function scanColors(scope: ScanScope): Promise<{
   colors: ColorInfo[];
 }> {
   const colors: ColorInfo[] = [];
-  const nodes = figma.currentPage.findAll();
+  const nodes = getTargetNodes(scope);
 
   for (const node of nodes) {
     if (!("fills" in node) && !("strokes" in node) && !("effects" in node))
@@ -280,118 +302,121 @@ async function getAllPaintStyles(): Promise<
 // ---------- Replace ----------
 
 async function replaceColors(
-  target: ColorTarget,
+  targets: ColorTarget[],
   newColor: ColorTarget,
   properties: PropertyType[],
+  scope: ScanScope,
 ): Promise<{ fill: number; stroke: number; effect: number }> {
-  const nodes = figma.currentPage.findAll();
+  const nodes = getTargetNodes(scope);
   const counts = { fill: 0, stroke: 0, effect: 0 };
 
   for (const node of nodes) {
     const sceneNode = node as SceneNode;
 
-    // --- Fills ---
-    if (properties.includes("fill") && "fills" in sceneNode) {
-      const fills = sceneNode.fills;
-      if (fills !== figma.mixed && Array.isArray(fills)) {
-        let matched = false;
+    for (const target of targets) {
+      // --- Fills ---
+      if (properties.includes("fill") && "fills" in sceneNode) {
+        const fills = sceneNode.fills;
+        if (fills !== figma.mixed && Array.isArray(fills)) {
+          let matched = false;
 
-        if (target.mode === "style" && target.styleId) {
-          const styleId =
-            "fillStyleId" in sceneNode
-              ? (sceneNode as any).fillStyleId
-              : undefined;
-          if (styleId === target.styleId) matched = true;
-        } else if (target.mode === "variable" && target.variableId) {
-          for (const fill of fills) {
-            if (
-              isSolidPaint(fill) &&
-              fill.boundVariables?.color?.id === target.variableId
-            )
-              matched = true;
+          if (target.mode === "style" && target.styleId) {
+            const styleId =
+              "fillStyleId" in sceneNode
+                ? (sceneNode as any).fillStyleId
+                : undefined;
+            if (styleId === target.styleId) matched = true;
+          } else if (target.mode === "variable" && target.variableId) {
+            for (const fill of fills) {
+              if (
+                isSolidPaint(fill) &&
+                fill.boundVariables?.color?.id === target.variableId
+              )
+                matched = true;
+            }
+          } else if (target.mode === "solid" && target.hex) {
+            for (const fill of fills) {
+              if (isSolidPaint(fill) && hexFromPaint(fill) === target.hex.toUpperCase())
+                matched = true;
+            }
           }
-        } else if (target.mode === "solid" && target.hex) {
-          for (const fill of fills) {
-            if (isSolidPaint(fill) && hexFromPaint(fill) === target.hex.toUpperCase())
-              matched = true;
-          }
-        }
 
-        if (matched) {
-          await applyColor(sceneNode, "fills", fills, target, newColor);
-          counts.fill++;
+          if (matched) {
+            await applyColor(sceneNode, "fills", fills, target, newColor);
+            counts.fill++;
+          }
         }
       }
-    }
 
-    // --- Strokes ---
-    if (properties.includes("stroke") && "strokes" in sceneNode) {
-      const strokes = sceneNode.strokes;
-      if (Array.isArray(strokes)) {
-        let matched = false;
+      // --- Strokes ---
+      if (properties.includes("stroke") && "strokes" in sceneNode) {
+        const strokes = sceneNode.strokes;
+        if (Array.isArray(strokes)) {
+          let matched = false;
 
-        if (target.mode === "style" && target.styleId) {
-          const styleId =
-            "strokeStyleId" in sceneNode
-              ? (sceneNode as any).strokeStyleId
-              : undefined;
-          if (styleId === target.styleId) matched = true;
-        } else if (target.mode === "variable" && target.variableId) {
-          for (const stroke of strokes) {
-            if (
-              isSolidPaint(stroke) &&
-              stroke.boundVariables?.color?.id === target.variableId
-            )
-              matched = true;
+          if (target.mode === "style" && target.styleId) {
+            const styleId =
+              "strokeStyleId" in sceneNode
+                ? (sceneNode as any).strokeStyleId
+                : undefined;
+            if (styleId === target.styleId) matched = true;
+          } else if (target.mode === "variable" && target.variableId) {
+            for (const stroke of strokes) {
+              if (
+                isSolidPaint(stroke) &&
+                stroke.boundVariables?.color?.id === target.variableId
+              )
+                matched = true;
+            }
+          } else if (target.mode === "solid" && target.hex) {
+            for (const stroke of strokes) {
+              if (isSolidPaint(stroke) && hexFromPaint(stroke) === target.hex.toUpperCase())
+                matched = true;
+            }
           }
-        } else if (target.mode === "solid" && target.hex) {
-          for (const stroke of strokes) {
-            if (isSolidPaint(stroke) && hexFromPaint(stroke) === target.hex.toUpperCase())
-              matched = true;
-          }
-        }
 
-        if (matched) {
-          await applyColor(sceneNode, "strokes", strokes, target, newColor);
-          counts.stroke++;
+          if (matched) {
+            await applyColor(sceneNode, "strokes", strokes, target, newColor);
+            counts.stroke++;
+          }
         }
       }
-    }
 
-    // --- Effects ---
-    if (
-      properties.includes("effect") &&
-      "effects" in sceneNode &&
-      target.mode === "solid" &&
-      target.hex
-    ) {
-      const effects = (sceneNode as any).effects as readonly Effect[];
-      if (Array.isArray(effects)) {
-        const newEffects = [...effects];
-        let changed = false;
-        for (let i = 0; i < newEffects.length; i++) {
-          const effect = newEffects[i];
-          if (
-            (effect.type === "DROP_SHADOW" || effect.type === "INNER_SHADOW") &&
-            "color" in effect
-          ) {
-            const c = (effect as DropShadowEffect).color;
-            const hex = rgbToHex(c.r, c.g, c.b);
-            if (hex === target.hex.toUpperCase()) {
-              if (newColor.mode === "solid" && newColor.hex) {
-                const rgb = hexToRgb(newColor.hex);
-                newEffects[i] = {
-                  ...effect,
-                  color: { r: rgb.r, g: rgb.g, b: rgb.b, a: c.a },
-                } as DropShadowEffect;
-                changed = true;
+      // --- Effects ---
+      if (
+        properties.includes("effect") &&
+        "effects" in sceneNode &&
+        target.mode === "solid" &&
+        target.hex
+      ) {
+        const effects = (sceneNode as any).effects as readonly Effect[];
+        if (Array.isArray(effects)) {
+          const newEffects = [...effects];
+          let changed = false;
+          for (let i = 0; i < newEffects.length; i++) {
+            const effect = newEffects[i];
+            if (
+              (effect.type === "DROP_SHADOW" || effect.type === "INNER_SHADOW") &&
+              "color" in effect
+            ) {
+              const c = (effect as DropShadowEffect).color;
+              const hex = rgbToHex(c.r, c.g, c.b);
+              if (hex === target.hex.toUpperCase()) {
+                if (newColor.mode === "solid" && newColor.hex) {
+                  const rgb = hexToRgb(newColor.hex);
+                  newEffects[i] = {
+                    ...effect,
+                    color: { r: rgb.r, g: rgb.g, b: rgb.b, a: c.a },
+                  } as DropShadowEffect;
+                  changed = true;
+                }
               }
             }
           }
-        }
-        if (changed) {
-          (sceneNode as any).effects = newEffects;
-          counts.effect++;
+          if (changed) {
+            (sceneNode as any).effects = newEffects;
+            counts.effect++;
+          }
         }
       }
     }
@@ -486,8 +511,21 @@ async function applyColor(
 
 figma.ui.onmessage = async (msg: any) => {
   if (msg.type === "scan") {
+    const scope: ScanScope = msg.scope || "page";
     figma.ui.postMessage({ type: "scanning" });
-    const { colors } = await scanColors();
+
+    if (scope === "selection" && figma.currentPage.selection.length === 0) {
+      figma.ui.postMessage({
+        type: "scan-result",
+        uniqueColors: [],
+        allVariables: await getAllVariables(),
+        allStyles: await getAllPaintStyles(),
+        noSelection: true,
+      });
+      return;
+    }
+
+    const { colors } = await scanColors(scope);
     const allVariables = await getAllVariables();
     const allStyles = await getAllPaintStyles();
 
@@ -551,11 +589,12 @@ figma.ui.onmessage = async (msg: any) => {
   }
 
   if (msg.type === "replace") {
-    const { target, newColor, properties } = msg;
+    const { targets, newColor, properties, scope } = msg;
     const counts = await replaceColors(
-      target as ColorTarget,
+      targets as ColorTarget[],
       newColor as ColorTarget,
       properties as PropertyType[],
+      (scope || "page") as ScanScope,
     );
     figma.ui.postMessage({ type: "replace-result", counts });
   }

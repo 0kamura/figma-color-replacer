@@ -64,6 +64,40 @@
         font-size: 13px;
       }
 
+      /* Scope toggle */
+      .scope-toggle {
+        display: flex;
+        gap: 0;
+        margin-bottom: 8px;
+        border: 1.5px solid #ddd;
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .scope-tab {
+        flex: 1;
+        padding: 7px 10px;
+        border-radius: 0;
+        background: transparent;
+        font-size: 11px;
+        font-weight: 500;
+        cursor: pointer;
+        border: none;
+        border-right: 1.5px solid #ddd;
+        color: #888;
+        text-align: center;
+        transition: background 0.15s, color 0.15s;
+      }
+      .scope-tab:last-child {
+        border-right: none;
+      }
+      .scope-tab:hover:not(.active) {
+        background: #f5f5f5;
+      }
+      .scope-tab.active {
+        background: #18a0fb;
+        color: #fff;
+      }
+
       /* Property filter tabs */
       .prop-filter {
         display: flex;
@@ -72,18 +106,24 @@
       }
       .prop-tab {
         padding: 5px 10px;
-        border-radius: 4px;
-        background: #f0f0f0;
+        border-radius: 20px;
+        background: transparent;
         font-size: 11px;
         font-weight: 500;
         cursor: pointer;
-        border: none;
-        color: #666;
+        border: 1.5px solid #ddd;
+        color: #888;
         position: relative;
+        transition: all 0.15s;
+      }
+      .prop-tab:hover:not(.active) {
+        border-color: #bbb;
+        color: #555;
       }
       .prop-tab.active {
-        background: #333;
-        color: #fff;
+        background: transparent;
+        border-color: #18a0fb;
+        color: #18a0fb;
       }
       .prop-tab .badge {
         display: inline-block;
@@ -91,12 +131,13 @@
         padding: 0 5px;
         border-radius: 8px;
         font-size: 10px;
-        background: rgba(0, 0, 0, 0.1);
+        background: rgba(0, 0, 0, 0.06);
         min-width: 16px;
         text-align: center;
       }
       .prop-tab.active .badge {
-        background: rgba(255, 255, 255, 0.25);
+        background: rgba(24, 160, 251, 0.12);
+        color: #18a0fb;
       }
 
       /* Color list */
@@ -122,6 +163,12 @@
       }
       .color-item.selected {
         background: #e8f4fe;
+      }
+      .color-checkbox {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        cursor: pointer;
       }
       .color-swatch {
         width: 24px;
@@ -171,6 +218,29 @@
         flex-shrink: 0;
       }
 
+      /* Select all bar */
+      .select-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        font-size: 11px;
+        color: #666;
+        border-bottom: 1px solid #e6e6e6;
+      }
+      .select-bar label {
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .selected-count {
+        margin-left: auto;
+        font-size: 10px;
+        color: #18a0fb;
+        font-weight: 500;
+      }
+
       /* Replacement target */
       .mode-tabs {
         display: flex;
@@ -179,17 +249,23 @@
       }
       .mode-tab {
         padding: 6px 12px;
-        border-radius: 4px;
-        background: #f0f0f0;
+        border-radius: 20px;
+        background: transparent;
         font-size: 11px;
         font-weight: 500;
         cursor: pointer;
-        border: none;
-        color: #666;
+        border: 1.5px solid #ddd;
+        color: #888;
+        transition: all 0.15s;
+      }
+      .mode-tab:hover:not(.active) {
+        border-color: #bbb;
+        color: #555;
       }
       .mode-tab.active {
-        background: #333;
-        color: #fff;
+        background: transparent;
+        border-color: #18a0fb;
+        color: #18a0fb;
       }
       .input-row {
         display: flex;
@@ -238,6 +314,10 @@
         background: #e3f2fd;
         color: #1565c0;
       }
+      .status.warn {
+        background: #fff3e0;
+        color: #e65100;
+      }
       .empty-state {
         text-align: center;
         padding: 24px;
@@ -255,6 +335,24 @@
   <body>
     <h2>Color Replacer</h2>
 
+    <!-- Scope toggle -->
+    <div class="scope-toggle">
+      <button
+        class="scope-tab active"
+        data-scope="page"
+        onclick="setScope('page')"
+      >
+        Current Page
+      </button>
+      <button
+        class="scope-tab"
+        data-scope="selection"
+        onclick="setScope('selection')"
+      >
+        Selection
+      </button>
+    </div>
+
     <button class="btn-scan" id="scanBtn" onclick="scan()">
       Scan Current Page
     </button>
@@ -262,7 +360,7 @@
     <div id="content" style="display: none">
       <!-- Source -->
       <div class="section">
-        <div class="section-label">Source (color to replace)</div>
+        <div class="section-label">Source (colors to replace)</div>
 
         <!-- Property filter -->
         <div class="prop-filter" id="propFilter">
@@ -379,22 +477,35 @@
         uniqueColors: [],
         allVariables: [],
         allStyles: [],
-        selectedKey: null,
+        selectedKeys: new Set(),
         replaceMode: "solid",
-        propFilter: "all", // "all" | "fill" | "stroke" | "effect"
+        propFilter: "all",
+        scope: "page",
       };
+
+      // ---------- Scope ----------
+      function setScope(scope) {
+        state.scope = scope;
+        document.querySelectorAll(".scope-tab").forEach((t) => {
+          t.classList.toggle("active", t.dataset.scope === scope);
+        });
+        document.getElementById("scanBtn").textContent =
+          scope === "page" ? "Scan Current Page" : "Scan Selection";
+      }
 
       // ---------- Scan ----------
       function scan() {
         document.getElementById("scanBtn").textContent = "Scanning...";
         document.getElementById("scanBtn").disabled = true;
-        parent.postMessage({ pluginMessage: { type: "scan" } }, "*");
+        parent.postMessage(
+          { pluginMessage: { type: "scan", scope: state.scope } },
+          "*",
+        );
       }
 
       // ---------- Property filter ----------
       function filterProp(prop) {
         state.propFilter = prop;
-        state.selectedKey = null;
         document.querySelectorAll(".prop-tab").forEach((t) => {
           t.classList.toggle("active", t.dataset.prop === prop);
         });
@@ -422,12 +533,28 @@
         updateReplaceBtn();
       }
 
-      // ---------- Select source color ----------
-      function selectColor(key) {
-        state.selectedKey = key;
-        document.querySelectorAll(".color-item").forEach((el) => {
-          el.classList.toggle("selected", el.dataset.key === key);
-        });
+      // ---------- Select source colors (multi) ----------
+      function toggleColor(key) {
+        if (state.selectedKeys.has(key)) {
+          state.selectedKeys.delete(key);
+        } else {
+          state.selectedKeys.add(key);
+        }
+        renderColorList();
+        updateReplaceBtn();
+      }
+
+      function toggleAll() {
+        const filtered = getFilteredColors();
+        const allSelected = filtered.every((c) =>
+          state.selectedKeys.has(c.key),
+        );
+        if (allSelected) {
+          filtered.forEach((c) => state.selectedKeys.delete(c.key));
+        } else {
+          filtered.forEach((c) => state.selectedKeys.add(c.key));
+        }
+        renderColorList();
         updateReplaceBtn();
       }
 
@@ -437,12 +564,34 @@
         list.innerHTML = "";
         const filtered = getFilteredColors();
 
+        // Select all bar
+        if (filtered.length > 0) {
+          const bar = document.createElement("div");
+          bar.className = "select-bar";
+          const allSelected =
+            filtered.length > 0 &&
+            filtered.every((c) => state.selectedKeys.has(c.key));
+          const selectedInView = filtered.filter((c) =>
+            state.selectedKeys.has(c.key),
+          ).length;
+          bar.innerHTML =
+            '<label><input type="checkbox" ' +
+            (allSelected ? "checked" : "") +
+            ' onchange="toggleAll()" style="cursor:pointer"> Select all</label>' +
+            '<span class="selected-count">' +
+            selectedInView +
+            " / " +
+            filtered.length +
+            " selected</span>";
+          list.appendChild(bar);
+        }
+
         for (const c of filtered) {
           const item = document.createElement("div");
           item.className = "color-item";
-          if (c.key === state.selectedKey) item.className += " selected";
+          if (state.selectedKeys.has(c.key)) item.className += " selected";
           item.dataset.key = c.key;
-          item.onclick = () => selectColor(c.key);
+          item.onclick = () => toggleColor(c.key);
 
           const typeClass =
             c.type === "variable"
@@ -458,14 +607,30 @@
                 : "SOLID";
 
           const propLabel = PROP_LABELS[c.property] || c.property;
+          const checked = state.selectedKeys.has(c.key) ? "checked" : "";
 
           item.innerHTML = [
-            '<div class="color-swatch" style="background:' + c.hex + '"></div>',
+            '<input type="checkbox" class="color-checkbox" ' +
+              checked +
+              " onclick=\"event.stopPropagation(); toggleColor('" +
+              c.key.replace(/'/g, "\\'") +
+              "')\" />",
+            '<div class="color-swatch" style="background:' +
+              c.hex +
+              '"></div>',
             '<div class="color-info">',
-            '  <div class="color-label" title="' + c.label + '">' + c.label + "</div>",
+            '  <div class="color-label" title="' +
+              c.label +
+              '">' +
+              c.label +
+              "</div>",
             '  <div class="color-prop-label">' + propLabel + "</div>",
             "</div>",
-            '<span class="color-type ' + typeClass + '">' + typeLabel + "</span>",
+            '<span class="color-type ' +
+              typeClass +
+              '">' +
+              typeLabel +
+              "</span>",
             '<span class="color-count">' + c.count + "x</span>",
           ].join("");
           list.appendChild(item);
@@ -525,37 +690,54 @@
       // ---------- Update replace button ----------
       function updateReplaceBtn() {
         const btn = document.getElementById("replaceBtn");
-        btn.disabled = !state.selectedKey;
+        const count = state.selectedKeys.size;
+        btn.disabled = count === 0;
 
-        // Update button label to show which properties will be affected
-        const selected = state.uniqueColors.find(
-          (x) => x.key === state.selectedKey,
-        );
-        if (selected) {
-          const propLabel = PROP_LABELS[selected.property];
-          btn.textContent = "Replace " + propLabel + " (" + selected.count + ")";
-        } else {
+        if (count === 0) {
           btn.textContent = "Replace All";
+        } else {
+          // Sum up total node count for selected colors
+          let totalNodes = 0;
+          for (const c of state.uniqueColors) {
+            if (state.selectedKeys.has(c.key)) {
+              totalNodes += c.count;
+            }
+          }
+          btn.textContent =
+            "Replace " +
+            count +
+            " color" +
+            (count !== 1 ? "s" : "") +
+            " (" +
+            totalNodes +
+            " nodes)";
         }
       }
 
       // ---------- Build targets ----------
-      function getSourceTarget() {
-        const c = state.uniqueColors.find((x) => x.key === state.selectedKey);
-        if (!c) return null;
-        if (c.type === "variable") {
-          return { mode: "variable", variableId: c.id, hex: c.hex };
+      function getSourceTargets() {
+        const targets = [];
+        for (const c of state.uniqueColors) {
+          if (!state.selectedKeys.has(c.key)) continue;
+          if (c.type === "variable") {
+            targets.push({ mode: "variable", variableId: c.id, hex: c.hex });
+          } else if (c.type === "style") {
+            targets.push({ mode: "style", styleId: c.id, hex: c.hex });
+          } else {
+            targets.push({ mode: "solid", hex: c.hex });
+          }
         }
-        if (c.type === "style") {
-          return { mode: "style", styleId: c.id, hex: c.hex };
-        }
-        return { mode: "solid", hex: c.hex };
+        return targets;
       }
 
       function getSelectedProperties() {
-        const c = state.uniqueColors.find((x) => x.key === state.selectedKey);
-        if (!c) return [];
-        return [c.property];
+        const props = new Set();
+        for (const c of state.uniqueColors) {
+          if (state.selectedKeys.has(c.key)) {
+            props.add(c.property);
+          }
+        }
+        return Array.from(props);
       }
 
       function getNewColorTarget() {
@@ -579,11 +761,11 @@
 
       // ---------- Replace ----------
       function doReplace() {
-        const target = getSourceTarget();
+        const targets = getSourceTargets();
         const newColor = getNewColorTarget();
         const properties = getSelectedProperties();
-        if (!target || !newColor || properties.length === 0) {
-          showStatus("Please select both source and replacement.", "info");
+        if (targets.length === 0 || !newColor || properties.length === 0) {
+          showStatus("Please select source colors and replacement.", "info");
           return;
         }
         document.getElementById("replaceBtn").disabled = true;
@@ -592,9 +774,10 @@
           {
             pluginMessage: {
               type: "replace",
-              target: target,
+              targets: targets,
               newColor: newColor,
               properties: properties,
+              scope: state.scope,
             },
           },
           "*",
@@ -631,12 +814,21 @@
           state.uniqueColors = msg.uniqueColors;
           state.allVariables = msg.allVariables;
           state.allStyles = msg.allStyles;
-          state.selectedKey = null;
+          state.selectedKeys = new Set();
 
-          document.getElementById("scanBtn").textContent = "Scan Current Page";
+          document.getElementById("scanBtn").textContent =
+            state.scope === "page" ? "Scan Current Page" : "Scan Selection";
           document.getElementById("scanBtn").disabled = false;
           document.getElementById("emptyState").style.display = "none";
           document.getElementById("content").style.display = "";
+
+          if (msg.noSelection) {
+            document.getElementById("emptyState").style.display = "";
+            document.getElementById("emptyState").textContent =
+              "No objects selected. Select objects in Figma first.";
+            document.getElementById("content").style.display = "none";
+            return;
+          }
 
           updateBadges();
           renderColorList();
@@ -646,7 +838,7 @@
           if (state.uniqueColors.length === 0) {
             document.getElementById("emptyState").style.display = "";
             document.getElementById("emptyState").textContent =
-              "No solid colors found on this page.";
+              "No solid colors found.";
             document.getElementById("content").style.display = "none";
           }
         }
